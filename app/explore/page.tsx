@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { ExploreClient, type ExploreInitial, type ExploreView } from "@/components/explore-client";
 import { SiteLayout } from "@/components/site-layout";
-import { CATEGORIES, PLATFORM, VEHICLES, ZONES } from "@/lib/data";
+import { CATEGORIES, PLATFORM, ZONES } from "@/lib/data";
+import { getAllVehicles } from "@/lib/db-queries";
 import { isValidISODate } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Explore vehicles",
@@ -17,7 +20,7 @@ function first(value: string | string[] | undefined): string | undefined {
 }
 
 export default async function ExplorePage({ searchParams }: { searchParams: SearchParams }) {
-  const params = await searchParams;
+  const [params, vehicles] = await Promise.all([searchParams, getAllVehicles()]);
 
   const q = (first(params.q) ?? "").slice(0, 80);
   const categoryParam = first(params.category);
@@ -39,7 +42,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Sear
   return (
     <SiteLayout active="explore">
       <main className="mx-auto w-full max-w-6xl px-5 pt-1 lg:px-6 lg:pt-4">
-        <ExploreClient key={JSON.stringify(initial)} vehicles={VEHICLES} initial={initial} />
+        <ExploreClient key={JSON.stringify(initial)} vehicles={vehicles} initial={initial} />
       </main>
     </SiteLayout>
   );

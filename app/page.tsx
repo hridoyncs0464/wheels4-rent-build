@@ -11,8 +11,11 @@ import { CategoryCards } from "@/components/category-cards";
 import { SearchBar } from "@/components/search-bar";
 import { SiteLayout } from "@/components/site-layout";
 import { VehicleCard } from "@/components/vehicle-card";
-import { ZONES, getFeaturedVehicles, getZoneVehicleCount } from "@/lib/data";
+import { ZONES } from "@/lib/data";
+import { getAllVehicles } from "@/lib/db-queries";
 import { pluralize } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
 
 const STEPS = [
   {
@@ -32,8 +35,9 @@ const STEPS = [
   },
 ];
 
-export default function HomePage() {
-  const featured = getFeaturedVehicles();
+export default async function HomePage() {
+  const allVehicles = await getAllVehicles();
+  const featured = allVehicles.slice(0, 6);
 
   return (
     <SiteLayout active="home">
@@ -151,7 +155,7 @@ export default function HomePage() {
                     </h3>
                     <p className="mt-0.5 text-pretty text-body-sm text-muted">{zone.blurb}</p>
                     <p className="mt-1 text-label-sm font-medium text-success tabular-nums">
-                      {pluralize(getZoneVehicleCount(zone.id), "vehicle")} available
+                      {pluralize(allVehicles.filter((v) => v.zoneId === zone.id).length, "vehicle")} available
                     </p>
                   </div>
                   <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-page text-navy transition-colors group-hover:bg-lime sm:inline-flex">

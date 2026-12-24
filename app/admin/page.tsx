@@ -4,9 +4,12 @@ import { AdminApprovals } from "@/components/admin-approvals";
 import { RevenueChart } from "@/components/charts/revenue-chart";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { StatCard } from "@/components/stat-card";
-import { ADMIN_PAYOUTS, ADMIN_REVENUE, ADMIN_STATS, PLATFORM } from "@/lib/data";
+import { PLATFORM } from "@/lib/data";
+import { getAdminDashboardData } from "@/lib/db-queries";
 import { formatBDT } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Admin overview",
@@ -27,13 +30,22 @@ function payoutStatusClass(status: string): string {
   return "bg-navy-soft text-navy";
 }
 
-export default function AdminDashboardPage() {
+export default async function AdminDashboardPage() {
+  const {
+    stats,
+    revenue,
+    ownerApplications,
+    vehicleApprovals,
+    refundRequests,
+    payouts,
+  } = await getAdminDashboardData();
+
   return (
     <DashboardShell role="Admin" navLabel="Admin dashboard navigation" items={NAV_ITEMS}>
       <section className="flex flex-col gap-1 pt-1">
         <h1 className="font-display text-headline-lg font-bold text-navy">Platform overview</h1>
         <p className="text-body-sm tabular-nums text-navy-muted">
-          {ADMIN_STATS.commissionRatePct}% commission rate · {ADMIN_STATS.pendingApprovals}{" "}
+          {stats.commissionRatePct}% commission rate · {stats.pendingApprovals}{" "}
           approvals pending
         </p>
       </section>
@@ -45,25 +57,25 @@ export default function AdminDashboardPage() {
         <StatCard
           tone="dark"
           label="Gross volume"
-          value={formatBDT(ADMIN_STATS.grossVolume)}
-          hint={`${ADMIN_STATS.paidBookings} paid bookings`}
+          value={formatBDT(stats.grossVolume)}
+          hint={`${stats.paidBookings} paid bookings`}
           hintTone="lime"
         />
         <StatCard
-          label={`Commission (${ADMIN_STATS.commissionRatePct}%)`}
-          value={formatBDT(ADMIN_STATS.commission)}
+          label={`Commission (${stats.commissionRatePct}%)`}
+          value={formatBDT(stats.commission)}
           hint="Platform revenue"
           hintTone="success"
         />
         <StatCard
           label="Pending payouts"
-          value={formatBDT(ADMIN_STATS.pendingPayouts)}
-          hint={`${ADMIN_STATS.ownersDue} owners due`}
+          value={formatBDT(stats.pendingPayouts)}
+          hint={`${stats.ownersDue} owners due`}
         />
         <StatCard
           label="Active users"
-          value={String(ADMIN_STATS.activeUsers)}
-          hint={`${ADMIN_STATS.owners} owners · ${ADMIN_STATS.renters} renters`}
+          value={String(stats.activeUsers)}
+          hint={`${stats.owners} owners · ${stats.renters} renters`}
         />
       </section>
 
@@ -80,7 +92,7 @@ export default function AdminDashboardPage() {
               Platform revenue
             </h2>
             <p className="text-body-sm tabular-nums text-muted">
-              GMV vs {ADMIN_STATS.commissionRatePct}% commission (BDT)
+              GMV vs {stats.commissionRatePct}% commission (BDT)
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -94,14 +106,18 @@ export default function AdminDashboardPage() {
             </span>
           </div>
         </div>
-        <RevenueChart data={ADMIN_REVENUE} />
+        <RevenueChart data={revenue} />
         <p className="border-t border-border-subtle pt-3 text-body-sm tabular-nums text-muted">
-          December: {formatBDT(ADMIN_REVENUE[ADMIN_REVENUE.length - 1].gmv)} GMV and{" "}
-          {formatBDT(ADMIN_REVENUE[ADMIN_REVENUE.length - 1].fee)} commission revenue.
+          December: {formatBDT(revenue[revenue.length - 1].gmv)} GMV and{" "}
+          {formatBDT(revenue[revenue.length - 1].fee)} commission revenue.
         </p>
       </section>
 
-      <AdminApprovals />
+      <AdminApprovals
+        ownerApplications={ownerApplications}
+        vehicleApprovals={vehicleApprovals}
+        refundRequests={refundRequests}
+      />
 
       <section
         id="payouts"
@@ -114,7 +130,7 @@ export default function AdminDashboardPage() {
               Recent payouts
             </h2>
             <p className="text-body-sm tabular-nums text-muted">
-              {formatBDT(ADMIN_STATS.pendingPayouts)} pending across {ADMIN_STATS.ownersDue} owners
+              {formatBDT(stats.pendingPayouts)} pending across {stats.ownersDue} owners
             </p>
           </div>
           <span className="rounded-full bg-page px-2.5 py-1 text-label-sm font-medium text-navy">
@@ -123,7 +139,7 @@ export default function AdminDashboardPage() {
         </div>
 
         <ul className="mt-2 flex flex-col">
-          {ADMIN_PAYOUTS.map((payout) => (
+          {payouts.map((payout) => (
             <li
               key={payout.id}
               className="flex items-center justify-between gap-3 border-t border-border-subtle py-3"
@@ -166,7 +182,7 @@ export default function AdminDashboardPage() {
           <div className="rounded-field bg-page p-3">
             <dt className="text-label-sm font-medium text-muted">Commission rate</dt>
             <dd className="mt-0.5 font-display text-title-md font-semibold tabular-nums text-navy">
-              {ADMIN_STATS.commissionRatePct}% of booking total
+              {stats.commissionRatePct}% of booking total
             </dd>
             <p className="mt-0.5 text-body-sm text-muted">
               Saved on each booking so later rate changes never alter it.

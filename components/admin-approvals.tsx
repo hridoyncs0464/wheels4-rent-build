@@ -10,6 +10,12 @@ import {
 import { formatBDT, pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import type {
+  OwnerApplicationItem,
+  RefundRequestItem,
+  VehicleApprovalItem,
+} from "@/lib/db-queries";
+
 type QueueKey = "owners" | "vehicles" | "refunds";
 type Decision = "approved" | "rejected";
 
@@ -36,15 +42,53 @@ function DecisionBadge({ decision }: { decision: Decision }) {
   );
 }
 
-export function AdminApprovals() {
+export function AdminApprovals({
+  ownerApplications = OWNER_APPLICATIONS,
+  vehicleApprovals = VEHICLE_APPROVALS,
+  refundRequests = REFUND_REQUESTS,
+}: {
+  ownerApplications?: OwnerApplicationItem[];
+  vehicleApprovals?: VehicleApprovalItem[];
+  refundRequests?: RefundRequestItem[];
+}) {
   const [open, setOpen] = useState<QueueKey | null>("owners");
-  const [ownerDecisions, setOwnerDecisions] = useState<Record<string, Decision>>({});
-  const [vehicleDecisions, setVehicleDecisions] = useState<Record<string, Decision>>({});
-  const [refunded, setRefunded] = useState<Record<string, boolean>>({});
+  const [ownerDecisions, setOwnerDecisions] = useState<Record<string, Decision>>(() => {
+    const initial: Record<string, Decision> = {};
+    for (const item of ownerApplications) {
+      if (item.decision) initial[item.id] = item.decision;
+    }
+    return initial;
+  });
+  const [vehicleDecisions, setVehicleDecisions] = useState<Record<string, Decision>>(() => {
+    const initial: Record<string, Decision> = {};
+    for (const item of vehicleApprovals) {
+      if (item.decision) initial[item.id] = item.decision;
+    }
+    return initial;
+  });
+  const [refunded, setRefunded] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const item of refundRequests) {
+      if (item.refunded) initial[item.id] = true;
+    }
+    return initial;
+  });
 
-  const pendingOwners = OWNER_APPLICATIONS.filter((item) => !ownerDecisions[item.id]).length;
-  const pendingVehicles = VEHICLE_APPROVALS.filter((item) => !vehicleDecisions[item.id]).length;
-  const pendingRefunds = REFUND_REQUESTS.filter((item) => !refunded[item.id]).length;
+  const pendingOwners = ownerApplications.filter((item) => !ownerDecisions[item.id]).length;
+  const pendingVehicles = vehicleApprovals.filter((item) => !vehicleDecisions[item.id]).length;
+  const pendingRefunds = refundRequests.filter((item) => !refunded[item.id]).length;
+
+  function submitAdminAction(
+    type: "owner_application" | "vehicle_approval" | "refund_request",
+    id: string,
+    decision: Decision | boolean,
+  ) {
+    void fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type, id, decision }),
+    }).catch(() => {});
+  }
 
   const toggle = (key: QueueKey) => setOpen((current) => (current === key ? null : key));
 
@@ -126,7 +170,7 @@ export function AdminApprovals() {
 
               {isOpen && row.key === "owners" ? (
                 <ul id="queue-owners" className="mt-3 flex flex-col gap-2">
-                  {OWNER_APPLICATIONS.map((application) => {
+                  {ownerApplications.map((application) => {
                     const decision = ownerDecisions[application.id];
                     return (
                       <li
@@ -150,12 +194,13 @@ export function AdminApprovals() {
                           <div className="flex shrink-0 items-center gap-2">
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 setOwnerDecisions((previous) => ({
                                   ...previous,
                                   [application.id]: "approved",
-                                }))
-                              }
+                                }));
+                                submitAdminAction("owner_application", application.id, "approved");
+                              }}
                               className={APPROVE_BUTTON}
                             >
                               <Check className="size-4" aria-hidden="true" />
@@ -163,12 +208,13 @@ export function AdminApprovals() {
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 setOwnerDecisions((previous) => ({
                                   ...previous,
                                   [application.id]: "rejected",
-                                }))
-                              }
+                                }));
+                                submitAdminAction("owner_application", application.id, "rejected");
+                              }}
                               className={REJECT_BUTTON}
                             >
                               <X className="size-4" aria-hidden="true" />
@@ -184,7 +230,7 @@ export function AdminApprovals() {
 
               {isOpen && row.key === "vehicles" ? (
                 <ul id="queue-vehicles" className="mt-3 flex flex-col gap-2">
-                  {VEHICLE_APPROVALS.map((listing) => {
+                  {vehicleApprovals.map((listing) => {
                     const decision = vehicleDecisions[listing.id];
                     return (
                       <li
@@ -206,12 +252,13 @@ export function AdminApprovals() {
                           <div className="flex shrink-0 items-center gap-2">
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 setVehicleDecisions((previous) => ({
                                   ...previous,
                                   [listing.id]: "approved",
-                                }))
-                              }
+                                }));
+                                submitAdminAction("vehicle_approval", listing.id, "approved");
+                              }}
                               className={APPROVE_BUTTON}
                             >
                               <Check className="size-4" aria-hidden="true" />
@@ -219,12 +266,13 @@ export function AdminApprovals() {
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 setVehicleDecisions((previous) => ({
                                   ...previous,
                                   [listing.id]: "rejected",
-                                }))
-                              }
+                                }));
+                                submitAdminAction("vehicle_approval", listing.id, "rejected");
+                              }}
                               className={REJECT_BUTTON}
                             >
                               <X className="size-4" aria-hidden="true" />
@@ -240,7 +288,7 @@ export function AdminApprovals() {
 
               {isOpen && row.key === "refunds" ? (
                 <ul id="queue-refunds" className="mt-3 flex flex-col gap-2">
-                  {REFUND_REQUESTS.map((request) => {
+                  {refundRequests.map((request) => {
                     const done = refunded[request.id];
                     return (
                       <li
@@ -263,12 +311,13 @@ export function AdminApprovals() {
                         ) : (
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
                               setRefunded((previous) => ({
                                 ...previous,
                                 [request.id]: true,
-                              }))
-                            }
+                              }));
+                              submitAdminAction("refund_request", request.id, true);
+                            }}
                             className={APPROVE_BUTTON}
                           >
                             Mark refunded

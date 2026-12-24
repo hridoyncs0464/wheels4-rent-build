@@ -54,13 +54,19 @@ pnpm start
 
 ## Environment Variables
 
-Create a `.env.local` file if you need to set the public site URL:
+Copy `.env.example` to `.env.local` and fill in the Firebase web app configuration from Firebase Console → Project settings → General → Your apps. The Firebase client configuration uses `NEXT_PUBLIC_` variables because it is accessed by browser-side authentication code.
 
 ```dotenv
+NEXT_PUBLIC_FIREBASE_API_KEY=your-firebase-api-key
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=your-project-id
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your-project.firebasestorage.app
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
+NEXT_PUBLIC_FIREBASE_APP_ID=your-app-id
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
-`NEXT_PUBLIC_SITE_URL` is optional and defaults to `http://localhost:3000`.
+Restart the development server after changing environment variables. `.env.local` is ignored by Git; do not commit it. Firebase web configuration is used by the client, so access control must be enforced with Firebase Authentication and Security Rules rather than by treating these values as secrets.
 
 ## Available Scripts
 

@@ -28,11 +28,12 @@ import {
   BOOKING_WINDOW_DAYS,
   FEATURE_LABELS,
   TODAY,
-  VEHICLES,
-  getVehicle,
   type FeatureKey,
 } from "@/lib/data";
+import { getVehicleById } from "@/lib/db-queries";
 import { formatBDT } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
 
 const FEATURE_ICONS: Record<FeatureKey, LucideIcon> = {
   ac: Snowflake,
@@ -44,17 +45,13 @@ const FEATURE_ICONS: Record<FeatureKey, LucideIcon> = {
   phoneMount: Smartphone,
 };
 
-export function generateStaticParams() {
-  return VEHICLES.map((vehicle) => ({ id: vehicle.id }));
-}
-
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const vehicle = getVehicle(id);
+  const vehicle = await getVehicleById(id);
   if (!vehicle) return { title: "Vehicle not found" };
 
   return {
@@ -70,7 +67,7 @@ export async function generateMetadata({
 
 export default async function VehiclePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const vehicle = getVehicle(id);
+  const vehicle = await getVehicleById(id);
   if (!vehicle) notFound();
 
   const facts = [

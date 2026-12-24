@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { BookingsClient } from "@/components/bookings-client";
 import { SiteLayout } from "@/components/site-layout";
-import { RENTER_BOOKINGS, getVehicle, type Booking } from "@/lib/data";
+import { type Booking } from "@/lib/data";
+import { getBookingsAndPayments, getVehicleById } from "@/lib/db-queries";
 import { addDays, inclusiveDays, isValidISODate } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "My bookings",
@@ -17,9 +20,13 @@ function first(value: string | string[] | undefined): string | undefined {
 }
 
 export default async function BookingsPage({ searchParams }: { searchParams: SearchParams }) {
-  const params = await searchParams;
+  const [params, { bookings }] = await Promise.all([
+    searchParams,
+    getBookingsAndPayments(),
+  ]);
 
-  const vehicle = getVehicle(first(params.requested) ?? "");
+  const requestedVehicleId = first(params.requested) ?? "";
+  const vehicle = requestedVehicleId ? await getVehicleById(requestedVehicleId) : undefined;
   const start = first(params.start);
   const end = first(params.end);
 
@@ -49,7 +56,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Sea
       <main className="mx-auto w-full max-w-5xl px-5 pt-1 lg:px-6 lg:pt-4">
         <BookingsClient
           key={requestedBooking ? `${requestedBooking.vehicleId}-${start}-${end}` : "seeded"}
-          bookings={RENTER_BOOKINGS}
+          bookings={bookings}
           requestedBooking={requestedBooking}
         />
       </main>

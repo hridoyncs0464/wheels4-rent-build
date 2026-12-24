@@ -9,12 +9,27 @@ import { cn } from "@/lib/utils";
 
 type Decision = "approved" | "declined";
 
-export function OwnerRequests({ requests }: { requests: OwnerRequest[] }) {
-  const [decisions, setDecisions] = useState<Record<string, Decision>>({});
+export function OwnerRequests({
+  requests,
+}: {
+  requests: (OwnerRequest & { decision?: Decision | null })[];
+}) {
+  const [decisions, setDecisions] = useState<Record<string, Decision>>(() => {
+    const initial: Record<string, Decision> = {};
+    for (const req of requests) {
+      if (req.decision) initial[req.id] = req.decision;
+    }
+    return initial;
+  });
   const pendingCount = requests.filter((request) => !decisions[request.id]).length;
 
   function decide(id: string, decision: Decision) {
     setDecisions((previous) => ({ ...previous, [id]: decision }));
+    void fetch("/api/owner", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, decision }),
+    }).catch(() => {});
   }
 
   function undo(id: string) {
@@ -23,6 +38,11 @@ export function OwnerRequests({ requests }: { requests: OwnerRequest[] }) {
       delete next[id];
       return next;
     });
+    void fetch("/api/owner", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, decision: null }),
+    }).catch(() => {});
   }
 
   return (

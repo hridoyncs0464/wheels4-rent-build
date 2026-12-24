@@ -337,6 +337,11 @@ export function CheckoutClient({
           <button
             type="button"
             onClick={() => {
+              void fetch(`/api/bookings/${bookingId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status: "paid" }),
+              }).catch(() => {});
               setPaid(true);
               setPayOpen(false);
             }}

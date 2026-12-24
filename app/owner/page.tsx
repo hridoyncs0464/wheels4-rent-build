@@ -6,16 +6,10 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { OwnerFleet } from "@/components/owner-fleet";
 import { OwnerRequests } from "@/components/owner-requests";
 import { StatCard } from "@/components/stat-card";
-import {
-  OWNER,
-  OWNER_EARNINGS,
-  OWNER_REQUESTS,
-  OWNER_STATS,
-  OWNER_VEHICLE_IDS,
-  getVehicle,
-  type Vehicle,
-} from "@/lib/data";
+import { getOwnerDashboardData } from "@/lib/db-queries";
 import { formatBDT, pluralize } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Owner host overview",
@@ -30,10 +24,15 @@ const NAV_ITEMS = [
   { href: "/owner#earnings", label: "Earnings", icon: Wallet },
 ];
 
-export default function OwnerDashboardPage() {
-  const ownerVehicles = OWNER_VEHICLE_IDS.map((id) => getVehicle(id)).filter(
-    (vehicle): vehicle is Vehicle => Boolean(vehicle),
-  );
+export default async function OwnerDashboardPage() {
+  const {
+    owner,
+    vehicles: ownerVehicles,
+    requests,
+    stats,
+    earnings,
+  } = await getOwnerDashboardData();
+  const pendingRequestCount = requests.filter((r) => !r.decision).length;
 
   return (
     <DashboardShell role="Owner" navLabel="Owner dashboard navigation" items={NAV_ITEMS}>
@@ -41,7 +40,7 @@ export default function OwnerDashboardPage() {
         <div className="min-w-0">
           <h1 className="font-display text-headline-lg font-bold text-navy">Host overview</h1>
           <p className="text-body-sm tabular-nums text-navy-muted">
-            {OWNER_STATS.activeVehicles} active listings · {OWNER_STATS.netSharePct}% net share
+            {stats.activeVehicles} active listings · {stats.netSharePct}% net share
           </p>
         </div>
         <Link
@@ -60,18 +59,18 @@ export default function OwnerDashboardPage() {
         <StatCard
           tone="dark"
           label="Net earnings"
-          value={formatBDT(OWNER_STATS.netEarnings)}
-          hint={`After ${OWNER_STATS.commissionPct}% fee`}
+          value={formatBDT(stats.netEarnings)}
+          hint={`After ${stats.commissionPct}% fee`}
           hintTone="lime"
         />
         <StatCard
           label="Pending payout"
-          value={formatBDT(OWNER_STATS.pendingPayout)}
+          value={formatBDT(stats.pendingPayout)}
           hint="Next cycle Friday"
         />
         <StatCard
           label="Pending requests"
-          value={String(OWNER_REQUESTS.length)}
+          value={String(pendingRequestCount)}
           hint="Awaiting approval"
         />
         <StatCard
@@ -98,20 +97,20 @@ export default function OwnerDashboardPage() {
             <p className="text-body-sm tabular-nums text-muted">Jul – Dec 2026 (BDT)</p>
           </div>
           <span className="shrink-0 rounded-full bg-lime-soft px-2.5 py-1 text-label-sm font-medium tabular-nums text-navy">
-            +{OWNER_STATS.momChangePct}% MoM
+            +{stats.momChangePct}% MoM
           </span>
         </div>
-        <EarningsChart data={OWNER_EARNINGS} />
+        <EarningsChart data={earnings} />
         <p className="border-t border-border-subtle pt-3 text-body-sm tabular-nums text-muted">
-          December net earnings {formatBDT(OWNER_EARNINGS[OWNER_EARNINGS.length - 1].amount)} from{" "}
-          {pluralize(OWNER_STATS.activeVehicles, "active listing")}. Commission is 15% of each
+          December net earnings {formatBDT(earnings[earnings.length - 1].amount)} from{" "}
+          {pluralize(stats.activeVehicles, "active listing")}. Commission is 15% of each
           completed booking.
         </p>
       </section>
 
-      <OwnerRequests requests={OWNER_REQUESTS} />
+      <OwnerRequests requests={requests} />
 
-      <OwnerFleet vehicles={ownerVehicles} ownerName={OWNER.name} />
+      <OwnerFleet vehicles={ownerVehicles} ownerName={owner.name} />
     </DashboardShell>
   );
 }

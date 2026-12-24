@@ -10,14 +10,11 @@ import {
 import { DashboardShell } from "@/components/dashboard-shell";
 import { PayCountdown } from "@/components/pay-countdown";
 import { StatCard } from "@/components/stat-card";
-import {
-  RECENT_PAYMENTS,
-  RENTER,
-  RENTER_BOOKINGS,
-  RENTER_STATS,
-  getVehicle,
-} from "@/lib/data";
+import { RENTER, RENTER_STATS } from "@/lib/data";
+import { getBookingsAndPayments } from "@/lib/db-queries";
 import { formatBDT, formatRange } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Renter overview",
@@ -32,9 +29,16 @@ const NAV_ITEMS = [
   { href: "/profile", label: "Profile", icon: CircleUser },
 ];
 
-export default function RenterDashboardPage() {
-  const approved = RENTER_BOOKINGS.find((booking) => booking.status === "approved");
-  const approvedVehicle = approved ? getVehicle(approved.vehicleId) : undefined;
+export default async function RenterDashboardPage() {
+  const { bookings, payments, vehicles } = await getBookingsAndPayments();
+  const approved = bookings.find((booking) => booking.status === "approved");
+  const approvedVehicle = approved
+    ? vehicles.find((v) => v.id === approved.vehicleId)
+    : undefined;
+  const paidTrips = bookings.filter((b) => b.status === "paid").length;
+  const approvedTrips = bookings.filter((b) => b.status === "approved").length;
+  const activeTrips = paidTrips + approvedTrips;
+  const totalSpent = payments.reduce((sum, p) => sum + p.amount, 0) || RENTER_STATS.totalSpent;
 
   return (
     <DashboardShell role="Renter" navLabel="Renter dashboard navigation" items={NAV_ITEMS}>
@@ -50,14 +54,14 @@ export default function RenterDashboardPage() {
       <section aria-label="Renter metrics" className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <StatCard
           label="Active trips"
-          value={String(RENTER_STATS.activeTrips)}
-          hint={`${RENTER_STATS.paidTrips} paid · ${RENTER_STATS.approvedTrips} approved`}
+          value={String(activeTrips)}
+          hint={`${paidTrips} paid · ${approvedTrips} approved`}
           hintTone="success"
         />
         <StatCard
           label="Total spent"
-          value={formatBDT(RENTER_STATS.totalSpent)}
-          hint={`Across ${RENTER_STATS.totalTrips} trips`}
+          value={formatBDT(totalSpent)}
+          hint={`Across ${bookings.length} trips`}
         />
         <StatCard
           label="Licence status"
@@ -131,7 +135,7 @@ export default function RenterDashboardPage() {
             </Link>
           </div>
 
-          {RECENT_PAYMENTS.map((payment) => (
+          {payments.map((payment) => (
             <div
               key={payment.id}
               className="flex items-center justify-between gap-3 border-t border-border-subtle py-2"

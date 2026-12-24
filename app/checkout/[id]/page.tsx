@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CheckoutClient } from "@/components/checkout-client";
-import { RENTER_BOOKINGS, TODAY, VEHICLES, getVehicle } from "@/lib/data";
+import { TODAY } from "@/lib/data";
+import { getBookingsAndPayments, getVehicleById } from "@/lib/db-queries";
 import { addDays, inclusiveDays, isValidISODate } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Booking checkout",
   description:
     "Pay for your approved Wheels4Rent booking securely via SSLCommerz and unlock the exact pickup address and host phone number.",
 };
-
-export function generateStaticParams() {
-  return VEHICLES.map((vehicle) => ({ id: vehicle.id }));
-}
 
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -37,12 +36,15 @@ export default async function CheckoutPage({
   searchParams: SearchParams;
 }) {
   const { id } = await params;
-  const query = await searchParams;
+  const [query, vehicle, { bookings }] = await Promise.all([
+    searchParams,
+    getVehicleById(id),
+    getBookingsAndPayments(),
+  ]);
 
-  const vehicle = getVehicle(id);
   if (!vehicle) notFound();
 
-  const approvedBooking = RENTER_BOOKINGS.find(
+  const approvedBooking = bookings.find(
     (booking) => booking.vehicleId === vehicle.id && booking.status === "approved",
   );
 

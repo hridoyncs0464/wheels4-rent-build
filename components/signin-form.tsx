@@ -5,6 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleUserRound, Lock, Mail } from "lucide-react";
 import { PasswordField, TextField } from "@/components/auth-fields";
+import {
+  getGoogleAuthErrorMessage,
+  resetPassword,
+  signInWithEmail,
+  signInWithGoogle,
+  syncUserToBackend,
+} from "@/lib/firebase";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -19,6 +26,37 @@ export function SignInForm() {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState("");
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  async function handleGoogleSignIn() {
+    setNotice("");
+    setIsGoogleLoading(true);
+    try {
+      const credential = await signInWithGoogle();
+      await syncUserToBackend(credential.user, { provider: "google.com" });
+      router.push("/dashboard");
+    } catch (error) {
+      setNotice(getGoogleAuthErrorMessage(error));
+    } finally {
+      setIsGoogleLoading(false);
+    }
+  }
+
+  async function handleForgotPassword() {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
+      setNotice("Enter your email address above first, then click Forgot?.");
+      document.getElementById("signin-email")?.focus();
+      return;
+    }
+    try {
+      await resetPassword(trimmedEmail);
+      setNotice(`Password reset link sent to ${trimmedEmail}.`);
+    } catch (error) {
+      setNotice(getGoogleAuthErrorMessage(error));
+    }
+  }
 
   function validate(): FieldErrors {
     const next: FieldErrors = {};
@@ -32,7 +70,7 @@ export function SignInForm() {
     return next;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = validate();
     setErrors(next);
@@ -47,7 +85,16 @@ export function SignInForm() {
       return;
     }
 
-    router.push("/dashboard");
+    setIsSubmitting(true);
+    try {
+      const credential = await signInWithEmail(email.trim(), password);
+      await syncUserToBackend(credential.user, { provider: "password" });
+      router.push("/dashboard");
+    } catch (error) {
+      setNotice(getGoogleAuthErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -61,11 +108,12 @@ export function SignInForm() {
 
       <button
         type="button"
-        onClick={() => setNotice("Google sign-in isn't available in this prototype. Continue with your email below.")}
-        className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-border-subtle bg-page px-3 py-3 text-label-lg font-semibold text-navy transition-colors duration-150 hover:bg-lime-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:px-4"
+        onClick={handleGoogleSignIn}
+        disabled={isGoogleLoading}
+        className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-border-subtle bg-page px-3 py-3 text-label-lg font-semibold text-navy transition-colors duration-150 hover:bg-lime-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-60 sm:px-4"
       >
         <CircleUserRound className="size-5" aria-hidden="true" />
-        Continue with Google
+        {isGoogleLoading ? "Connecting to Google..." : "Continue with Google"}
       </button>
 
       <div className="flex items-center gap-2" aria-hidden="true">
@@ -113,7 +161,7 @@ export function SignInForm() {
           labelAccessory={
             <button
               type="button"
-              onClick={() => setNotice("Password reset isn't available in this prototype yet.")}
+              onClick={handleForgotPassword}
               className="rounded-sm text-label-sm font-medium text-navy underline underline-offset-4 transition-colors hover:text-navy-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy focus-visible:ring-offset-2 focus-visible:ring-offset-card"
             >
               Forgot?
@@ -123,9 +171,10 @@ export function SignInForm() {
 
         <button
           type="submit"
-          className="mt-1 w-full rounded-full bg-lime px-6 py-3 text-label-lg font-semibold text-on-lime transition-colors duration-150 hover:bg-lime-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy focus-visible:ring-offset-2 focus-visible:ring-offset-card active:scale-[0.98]"
+          disabled={isSubmitting || isGoogleLoading}
+          className="mt-1 w-full rounded-full bg-lime px-6 py-3 text-label-lg font-semibold text-on-lime transition-colors duration-150 hover:bg-lime-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy focus-visible:ring-offset-2 focus-visible:ring-offset-card active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          Sign in
+          {isSubmitting ? "Signing in..." : "Sign in"}
         </button>
       </form>
 

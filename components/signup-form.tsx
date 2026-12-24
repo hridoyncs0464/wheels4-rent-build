@@ -5,6 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleUserRound, Lock, Mail, Phone, UserRound } from "lucide-react";
 import { PasswordField, TextField } from "@/components/auth-fields";
+import {
+  getGoogleAuthErrorMessage,
+  signInWithGoogle,
+  signUpWithEmail,
+  syncUserToBackend,
+} from "@/lib/firebase";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const BD_PHONE_PATTERN = /^01[3-9]\d{8}$/;
@@ -24,6 +30,22 @@ export function SignUpForm() {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState("");
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  async function handleGoogleSignUp() {
+    setNotice("");
+    setIsGoogleLoading(true);
+    try {
+      const credential = await signInWithGoogle();
+      await syncUserToBackend(credential.user, { provider: "google.com" });
+      router.push("/dashboard");
+    } catch (error) {
+      setNotice(getGoogleAuthErrorMessage(error));
+    } finally {
+      setIsGoogleLoading(false);
+    }
+  }
 
   function validate(): FieldErrors {
     const next: FieldErrors = {};
@@ -47,7 +69,7 @@ export function SignUpForm() {
     return next;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = validate();
     setErrors(next);
@@ -66,7 +88,22 @@ export function SignUpForm() {
       return;
     }
 
-    router.push("/dashboard");
+    setIsSubmitting(true);
+    try {
+      const trimmedName = fullName.trim();
+      const trimmedPhone = phone.trim();
+      const credential = await signUpWithEmail(trimmedName, email.trim(), password);
+      await syncUserToBackend(credential.user, {
+        name: trimmedName,
+        phone: trimmedPhone || undefined,
+        provider: "password",
+      });
+      router.push("/dashboard");
+    } catch (error) {
+      setNotice(getGoogleAuthErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -80,11 +117,12 @@ export function SignUpForm() {
 
       <button
         type="button"
-        onClick={() => setNotice("Google sign-up isn't available in this prototype. Register with your email below.")}
-        className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-border-subtle bg-page px-3 py-3 text-label-lg font-semibold text-navy transition-colors duration-150 hover:bg-lime-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:px-4"
+        onClick={handleGoogleSignUp}
+        disabled={isGoogleLoading}
+        className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-border-subtle bg-page px-3 py-3 text-label-lg font-semibold text-navy transition-colors duration-150 hover:bg-lime-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-60 sm:px-4"
       >
         <CircleUserRound className="size-5" aria-hidden="true" />
-        Sign up with Google
+        {isGoogleLoading ? "Connecting to Google..." : "Sign up with Google"}
       </button>
 
       <div className="flex items-center gap-2" aria-hidden="true">
@@ -167,9 +205,10 @@ export function SignUpForm() {
 
         <button
           type="submit"
-          className="mt-1 w-full rounded-full bg-lime px-6 py-3 text-label-lg font-semibold text-on-lime transition-colors duration-150 hover:bg-lime-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy focus-visible:ring-offset-2 focus-visible:ring-offset-card active:scale-[0.98]"
+          disabled={isSubmitting || isGoogleLoading}
+          className="mt-1 w-full rounded-full bg-lime px-6 py-3 text-label-lg font-semibold text-on-lime transition-colors duration-150 hover:bg-lime-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy focus-visible:ring-offset-2 focus-visible:ring-offset-card active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          Create renter account
+          {isSubmitting ? "Creating account..." : "Create renter account"}
         </button>
       </form>
 

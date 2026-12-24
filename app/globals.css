@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+@theme {
+  /* Wheels4Rent palette */
+  --color-lime: #c8f23c;
+  --color-on-lime: #141b2d;
+  --color-lime-soft: #faffe5;
+  --color-lime-hover: #add51a;
+  --color-navy: #141b2d;
+  --color-on-navy: #ffffff;
+  --color-navy-soft: #eef0ff;
+  --color-navy-muted: #293043;
+  --color-page: #f4f6f3;
+  --color-on-page: #141b2d;
+  --color-card: #ffffff;
+  --color-on-card: #141b2d;
+  --color-muted: #6b7280;
+  --color-border-subtle: #e5e7eb;
+  --color-error: #ef4444;
+  --color-error-text: #b91a24;
+  --color-error-container: #ffedeb;
+  --color-on-error-container: #930013;
+  --color-success: #15803d;
+  --color-success-container: #dcfce7;
+  --color-on-success-container: #14532d;
+
+  /* Shape */
+  --radius-chip: 0.5rem;
+  --radius-field: 1rem;
+  --radius-card: 1.25rem;
+
+  /* Depth */
+  --shadow-card: 0 4px 24px rgba(20, 27, 45, 0.06);
+  --shadow-card-hover: 0 12px 28px -6px rgba(20, 27, 45, 0.12);
+  --shadow-nav: 0 12px 32px -8px rgba(20, 27, 45, 0.35);
+  --shadow-glow: 0 0 0 4px rgba(200, 242, 60, 0.35), 0 8px 24px -6px rgba(20, 27, 45, 0.08);
+
+  /* Type scale */
+  --text-display-lg: 2.5rem;
+  --text-display-lg--line-height: 1.15;
+  --text-display-lg--letter-spacing: -0.02em;
+  --text-display-lg-mobile: 1.75rem;
+  --text-display-lg-mobile--line-height: 1.21;
+  --text-display-lg-mobile--letter-spacing: -0.02em;
+  --text-headline-lg: 1.75rem;
+  --text-headline-lg--line-height: 1.21;
+  --text-headline-lg--letter-spacing: -0.015em;
+  --text-headline-md: 1.375rem;
+  --text-headline-md--line-height: 1.27;
+  --text-headline-md--letter-spacing: -0.014em;
+  --text-title-lg: 1.125rem;
+  --text-title-lg--line-height: 1.33;
+  --text-title-lg--letter-spacing: -0.005em;
+  --text-title-md: 1rem;
+  --text-title-md--line-height: 1.375;
+  --text-body-md: 0.9375rem;
+  --text-body-md--line-height: 1.47;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.38;
+  --text-label-lg: 0.875rem;
+  --text-label-lg--line-height: 1.43;
+  --text-label-sm: 0.75rem;
+  --text-label-sm--line-height: 1.33;
+  --text-label-sm--letter-spacing: 0.005em;
+
+  /* Motion */
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.2, 0, 0, 1) both;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-jakarta), var(--font-bengali), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-display: var(--font-jakarta), var(--font-bengali), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    @apply bg-page font-sans text-body-md text-on-page antialiased;
+  }
+
+  ::selection {
+    background-color: var(--color-lime);
+    color: var(--color-on-lime);
+  }
+
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+}
+
+/* Keeps the OpenStreetMap basemap quiet so the lime and navy price pins lead. */
+.map-tiles {
+  filter: grayscale(0.9) contrast(0.92) brightness(1.04);
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+@utility bottom-safe {
+  bottom: max(1rem, env(safe-area-inset-bottom));
+}

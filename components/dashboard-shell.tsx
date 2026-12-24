@@ -1,0 +1,116 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { ChevronRight, type LucideIcon } from "lucide-react";
+import { Logo } from "@/components/logo";
+import { MobileBottomNav } from "@/components/mobile-bottom-nav";
+import { cn } from "@/lib/utils";
+
+export interface DashboardNavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  active?: boolean;
+}
+
+const WORKSPACES = [
+  { href: "/", label: "Public site" },
+  { href: "/dashboard", label: "Renter" },
+  { href: "/owner", label: "Owner" },
+  { href: "/admin", label: "Admin" },
+];
+
+export function DashboardShell({
+  role,
+  navLabel,
+  items,
+  children,
+}: {
+  role: "Renter" | "Owner" | "Admin";
+  navLabel: string;
+  items: DashboardNavItem[];
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-h-dvh bg-page md:pl-64">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col justify-between bg-navy p-6 text-on-navy md:flex">
+        <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-3">
+            <Logo tone="light" />
+            <span
+              role="status"
+              className="inline-flex w-fit items-center gap-1.5 rounded-full bg-lime px-3 py-1 text-label-sm font-medium text-on-lime"
+            >
+              <span className="size-1.5 rounded-full bg-navy" aria-hidden="true" />
+              {role}
+            </span>
+          </div>
+
+          <nav aria-label={navLabel} className="flex flex-col gap-1.5">
+            {items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  aria-current={item.active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-3 rounded-full px-4 py-3 text-label-lg font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime focus-visible:ring-offset-2 focus-visible:ring-offset-navy",
+                    item.active
+                      ? "bg-lime text-on-lime"
+                      : "text-navy-soft hover:bg-navy-muted hover:text-on-navy",
+                  )}
+                >
+                  <Icon
+                    className="size-5"
+                    strokeWidth={item.active ? 2.2 : 1.9}
+                    aria-hidden="true"
+                  />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-card bg-navy-muted p-4">
+          <p className="text-label-sm font-semibold uppercase tracking-wide text-lime">
+            Workspaces
+          </p>
+          <ul className="flex flex-col gap-0.5">
+            {WORKSPACES.map((workspace) => (
+              <li key={workspace.href}>
+                <Link
+                  href={workspace.href}
+                  className="flex items-center justify-between rounded-full px-3 py-1.5 text-label-sm text-navy-soft transition-colors hover:bg-navy hover:text-on-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime focus-visible:ring-offset-2 focus-visible:ring-offset-navy-muted"
+                >
+                  {workspace.label}
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[11px] leading-snug text-navy-soft/70">
+            Preview workspaces with seeded data.
+          </p>
+        </div>
+      </aside>
+
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-5 pb-2 pt-4 md:hidden">
+        <Logo />
+        <span
+          role="status"
+          className="inline-flex items-center gap-1.5 rounded-full bg-lime px-3 py-1 text-label-sm font-medium text-on-lime"
+        >
+          <span className="size-1.5 rounded-full bg-navy" aria-hidden="true" />
+          {role}
+        </span>
+      </header>
+
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-5 pb-32 pt-2 md:gap-5 md:px-8 md:pb-12 md:pt-8 lg:gap-6 lg:px-10 lg:pb-14 lg:pt-10">
+        {children}
+      </div>
+
+      <MobileBottomNav items={items} label={navLabel} />
+    </div>
+  );
+}

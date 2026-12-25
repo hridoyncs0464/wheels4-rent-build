@@ -159,6 +159,7 @@ export async function registerWithEmailAndRole(input: {
     phone: input.phone.trim(),
     role: input.role,
     photoURL: credential.user.photoURL ?? "",
+    skipExistingCheck: true,
   });
 
   return { user: credential.user, profile };

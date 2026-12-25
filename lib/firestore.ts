@@ -51,15 +51,18 @@ export async function createUserProfile(input: {
   phone: string;
   role: "owner" | "renter";
   photoURL?: string;
+  skipExistingCheck?: boolean;
 }): Promise<UserProfile> {
   if (!isPublicRole(input.role)) {
     throw new Error("Public registration only allows 'owner' or 'renter' roles.");
   }
 
   const userRef = doc(db, "users", input.uid);
-  const existing = await getDoc(userRef);
-  if (existing.exists()) {
-    return existing.data() as UserProfile;
+  if (!input.skipExistingCheck) {
+    const existing = await getDoc(userRef);
+    if (existing.exists()) {
+      return existing.data() as UserProfile;
+    }
   }
 
   const payload = {
@@ -76,8 +79,19 @@ export async function createUserProfile(input: {
   };
 
   await setDoc(userRef, payload);
-  const created = await getDoc(userRef);
-  return (created.data() as UserProfile) ?? (payload as unknown as UserProfile);
+
+  return {
+    uid: payload.uid,
+    fullName: payload.fullName,
+    email: payload.email,
+    phone: payload.phone,
+    role: payload.role,
+    photoURL: payload.photoURL,
+    status: payload.status,
+    city: payload.city,
+    createdAt: null,
+    updatedAt: null,
+  };
 }
 
 export async function updateUserProfile(

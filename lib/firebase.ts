@@ -5,7 +5,11 @@ import {
   GoogleAuthProvider,
   setPersistence,
 } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import {
+  getFirestore,
+  initializeFirestore,
+  type Firestore,
+} from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -29,7 +33,16 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+
+let db: Firestore;
+try {
+  db = initializeFirestore(app, {
+    experimentalAutoDetectLongPolling: true,
+  });
+} catch {
+  db = getFirestore(app);
+}
+
 const storage = getStorage(app);
 
 if (typeof window !== "undefined") {
@@ -69,8 +82,13 @@ export function getAuthErrorMessage(error: unknown): string {
       return "Network error while connecting to Firebase. Check your connection and try again.";
     case "permission-denied":
       return "Firestore permission denied. Deploy firestore.rules or check your account permissions.";
+    case "unavailable":
+      return "Cannot reach Cloud Firestore. Make sure Firestore Database is created in Firebase Console (wheels4-rent-build) and check your internet connection.";
     default:
       if (error instanceof Error && error.message) {
+        if (error.message.toLowerCase().includes("client is offline")) {
+          return "Cannot reach Cloud Firestore (client is offline). Make sure Firestore Database is created in Firebase Console for project wheels4-rent-build and that no ad-blocker/firewall is blocking firestore.googleapis.com.";
+        }
         return error.message;
       }
       return "Unable to authenticate right now. Please try again.";

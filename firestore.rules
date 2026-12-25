@@ -1,0 +1,653 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for the Wheels4Rent three-role vehicle rental platform:
+//
+// 1. Collection: users
+//    Document ID: {userId} (Firebase Auth uid)
+//    Fields:
+//      - uid: string (required, immutable, == userId)
+//      - fullName: string (required, 1..120 chars)
+//      - email: string (required, immutable, valid email, 3..160 chars)
+//      - phone: string (required, 0..30 chars)
+//      - role: string (required, 'admin' | 'owner' | 'renter'; 'admin' forbidden on self-create)
+//      - photoURL: string (required, 0..2048 chars, empty or http(s) URL)
+//      - status: string (required, 'active' | 'suspended'; must be 'active' on create)
+//      - city: string (optional, 0..80 chars)
+//      - licenceNumber: string (optional, 0..60 chars)
+//      - createdAt: timestamp (required, immutable)
+//      - updatedAt: timestamp (required)
+//
+// 2. Collection: vehicles
+//    Document ID: {vehicleId}
+//    Fields:
+//      - id: string (required, immutable, == vehicleId)
+//      - ownerId: string (required, immutable, == request.auth.uid on create)
+//      - ownerName: string (required, 1..120 chars)
+//      - ownerPhone: string (required, 0..30 chars)
+//      - title: string (required, 1..160 chars)
+//      - brand: string (required, 1..80 chars)
+//      - model: string (required, 1..80 chars)
+//      - year: number (required, 1950..2100)
+//      - category: string (required, 1..50 chars)
+//      - type: string (required, 'bike' | 'car')
+//      - registrationNumber: string (required, 1..40 chars)
+//      - description: string (required, 0..2000 chars)
+//      - dailyPrice: number (required, > 0 && <= 1000000)
+//      - location: string (required, 1..200 chars)
+//      - city: string (required, 1..80 chars)
+//      - area: string (required, 1..120 chars)
+//      - zoneId: string (required, 1..80 chars)
+//      - pickupAddress: string (required, 1..300 chars)
+//      - transmission: string (required, 'Automatic' | 'Manual')
+//      - fuelType: string (required, 1..40 chars)
+//      - seats: number (required, 1..50)
+//      - images: list<string> (required, max 20 items)
+//      - availability: bool (required)
+//      - approvalStatus: string (required, 'pending' | 'approved' | 'rejected'; 'pending' on create)
+//      - bookedDates: list<string> (required, max 366 items)
+//      - rating: number (required, 0..5)
+//      - reviewCount: number (required, >= 0)
+//      - createdAt: timestamp (required, immutable)
+//      - updatedAt: timestamp (required)
+//
+// 3. Collection: bookings
+//    Document ID: {bookingId}
+//    Fields:
+//      - id: string (required, immutable, == bookingId)
+//      - renterId: string (required, immutable)
+//      - renterName: string (required, 1..120 chars)
+//      - renterEmail: string (required, valid email, 3..160 chars)
+//      - renterPhone: string (required, 0..30 chars)
+//      - ownerId: string (required, immutable)
+//      - ownerName: string (optional, 0..120 chars)
+//      - vehicleId: string (required, immutable, 1..120 chars)
+//      - vehicleTitle: string (required, 1..160 chars)
+//      - vehicleImage: string (required, 0..2048 chars)
+//      - pickupDate: string (required, 8..30 chars)
+//      - returnDate: string (required, 8..30 chars)
+//      - totalDays: number (required, immutable, 1..365)
+//      - dailyPrice: number (required, immutable, > 0)
+//      - totalAmount: number (required, immutable, > 0)
+//      - bookingStatus: string (required, 'pending' | 'approved' | 'rejected' | 'active' | 'completed' | 'cancelled')
+//      - paymentStatus: string (required, 'unpaid' | 'paid' | 'refunded')
+//      - disputeNote: string (optional, 0..1000 chars)
+//      - createdAt: timestamp (required, immutable)
+//      - updatedAt: timestamp (required)
+//
+// 4. Collection: reviews
+//    Document ID: {reviewId}
+//    Fields:
+//      - id: string (optional, 1..120 chars)
+//      - bookingId: string (required, 1..120 chars)
+//      - vehicleId: string (required, 1..120 chars)
+//      - renterId: string (required, == request.auth.uid)
+//      - renterName: string (required, 1..120 chars)
+//      - ownerId: string (required, 1..120 chars)
+//      - rating: number (required, >= 1 && <= 5)
+//      - comment: string (required, 1..1000 chars)
+//      - createdAt: timestamp (required)
+//
+// 5. Collection: favorites
+//    Document ID: {favId}
+//    Fields:
+//      - id: string (required, 1..200 chars)
+//      - renterId: string (required, == request.auth.uid)
+//      - vehicleId: string (required, 1..120 chars)
+//      - createdAt: timestamp (required)
+//
+// 6. Collection: notifications
+//    Document ID: {notifId}
+//    Fields:
+//      - id: string (required, 1..120 chars)
+//      - userId: string (required, 1..120 chars)
+//      - title: string (required, 1..160 chars)
+//      - message: string (required, 1..500 chars)
+//      - type: string (required, 'booking' | 'payment' | 'approval' | 'system')
+//      - read: bool (required)
+//      - href: string (optional, 0..300 chars)
+//      - createdAt: timestamp (required)
+//
+// 7. Collection: transactions
+//    Document ID: {txId}
+//    Fields:
+//      - id: string (required, immutable, == txId)
+//      - bookingId: string (required, 1..120 chars)
+//      - renterId: string (required, immutable, == request.auth.uid on create)
+//      - ownerId: string (required, immutable, 1..120 chars)
+//      - vehicleId: string (required, 1..120 chars)
+//      - vehicleTitle: string (required, 1..160 chars)
+//      - amount: number (required, > 0)
+//      - commissionAmount: number (required, >= 0)
+//      - ownerNetAmount: number (required, >= 0)
+//      - paymentMethod: string (required, 1..60 chars)
+//      - status: string (required, 'pending' | 'completed' | 'refunded')
+//      - tranId: string (required, 1..120 chars)
+//      - createdAt: timestamp (required, immutable)
+//
+// 8. Collection: settings
+//    Document ID: {docId}
+//    Fields:
+//      - commissionRatePct: number (required, >= 0 && <= 100)
+//      - platformName: string (required, 1..120 chars)
+//      - supportEmail: string (required, valid email, 3..160 chars)
+//      - payoutCycle: string (required, 1..120 chars)
+//      - updatedAt: timestamp (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserProfile() {
+      return isAuthenticated() && exists(userDocPath(request.auth.uid));
+    }
+
+    function currentUserData() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return hasUserProfile() && currentUserData().status == 'active';
+    }
+
+    function isAdmin() {
+      return isActiveUser() && currentUserData().role == 'admin';
+    }
+
+    function isActiveOwner() {
+      return isActiveUser() && currentUserData().role == 'owner';
+    }
+
+    function isActiveRenter() {
+      return isActiveUser() && currentUserData().role == 'renter';
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isStrLen(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalStrLen(data, field, minLen, maxLen) {
+      return !(field in data) || isStrLen(data[field], minLen, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 160 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidOptionalPhotoUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url == "" || url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      let allowed = [
+        'uid', 'fullName', 'email', 'phone', 'role', 'photoURL',
+        'status', 'city', 'licenceNumber', 'createdAt', 'updatedAt'
+      ];
+      let required = [
+        'uid', 'fullName', 'email', 'phone', 'role', 'photoURL',
+        'status', 'createdAt', 'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(required) &&
+        data.uid is string && data.uid == userId &&
+        isStrLen(data.fullName, 1, 120) &&
+        isValidEmail(data.email) &&
+        isStrLen(data.phone, 0, 30) &&
+        data.role in ['admin', 'owner', 'renter'] &&
+        isValidOptionalPhotoUrl(data.photoURL) &&
+        data.status in ['active', 'suspended'] &&
+        isOptionalStrLen(data, 'city', 0, 80) &&
+        isOptionalStrLen(data, 'licenceNumber', 0, 60) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicle(data, vehicleId) {
+      let allowed = [
+        'id', 'ownerId', 'ownerName', 'ownerPhone', 'title', 'brand',
+        'model', 'year', 'category', 'type', 'registrationNumber',
+        'description', 'dailyPrice', 'location', 'city', 'area', 'zoneId',
+        'pickupAddress', 'transmission', 'fuelType', 'seats', 'images',
+        'availability', 'approvalStatus', 'bookedDates', 'rating',
+        'reviewCount', 'createdAt', 'updatedAt'
+      ];
+      let required = [
+        'id', 'ownerId', 'ownerName', 'ownerPhone', 'title', 'brand',
+        'model', 'year', 'category', 'type', 'registrationNumber',
+        'description', 'dailyPrice', 'location', 'city', 'area', 'zoneId',
+        'pickupAddress', 'transmission', 'fuelType', 'seats', 'images',
+        'availability', 'approvalStatus', 'bookedDates', 'rating',
+        'reviewCount', 'createdAt', 'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(required) &&
+        data.id is string && data.id == vehicleId &&
+        isStrLen(data.ownerId, 1, 128) &&
+        isStrLen(data.ownerName, 1, 120) &&
+        isStrLen(data.ownerPhone, 0, 30) &&
+        isStrLen(data.title, 1, 160) &&
+        isStrLen(data.brand, 1, 80) &&
+        isStrLen(data.model, 1, 80) &&
+        data.year is number && data.year >= 1950 && data.year <= 2100 &&
+        isStrLen(data.category, 1, 50) &&
+        data.type in ['bike', 'car'] &&
+        isStrLen(data.registrationNumber, 1, 40) &&
+        isStrLen(data.description, 0, 2000) &&
+        data.dailyPrice is number && data.dailyPrice > 0 && data.dailyPrice <= 1000000 &&
+        isStrLen(data.location, 1, 200) &&
+        isStrLen(data.city, 1, 80) &&
+        isStrLen(data.area, 1, 120) &&
+        isStrLen(data.zoneId, 1, 80) &&
+        isStrLen(data.pickupAddress, 1, 300) &&
+        data.transmission in ['Automatic', 'Manual'] &&
+        isStrLen(data.fuelType, 1, 40) &&
+        data.seats is number && data.seats >= 1 && data.seats <= 50 &&
+        isValidList(data.images, 20) &&
+        data.availability is bool &&
+        data.approvalStatus in ['pending', 'approved', 'rejected'] &&
+        isValidList(data.bookedDates, 366) &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.reviewCount is number && data.reviewCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data, bookingId) {
+      let allowed = [
+        'id', 'renterId', 'renterName', 'renterEmail', 'renterPhone',
+        'ownerId', 'ownerName', 'vehicleId', 'vehicleTitle', 'vehicleImage',
+        'pickupDate', 'returnDate', 'totalDays', 'dailyPrice', 'totalAmount',
+        'bookingStatus', 'paymentStatus', 'disputeNote', 'createdAt', 'updatedAt'
+      ];
+      let required = [
+        'id', 'renterId', 'renterName', 'renterEmail', 'renterPhone',
+        'ownerId', 'vehicleId', 'vehicleTitle', 'vehicleImage',
+        'pickupDate', 'returnDate', 'totalDays', 'dailyPrice', 'totalAmount',
+        'bookingStatus', 'paymentStatus', 'createdAt', 'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(required) &&
+        data.id is string && data.id == bookingId &&
+        isStrLen(data.renterId, 1, 128) &&
+        isStrLen(data.renterName, 1, 120) &&
+        isValidEmail(data.renterEmail) &&
+        isStrLen(data.renterPhone, 0, 30) &&
+        isStrLen(data.ownerId, 1, 128) &&
+        isOptionalStrLen(data, 'ownerName', 0, 120) &&
+        isStrLen(data.vehicleId, 1, 128) &&
+        isStrLen(data.vehicleTitle, 1, 160) &&
+        isStrLen(data.vehicleImage, 0, 2048) &&
+        isStrLen(data.pickupDate, 8, 30) &&
+        isStrLen(data.returnDate, 8, 30) &&
+        data.totalDays is number && data.totalDays >= 1 && data.totalDays <= 365 &&
+        data.dailyPrice is number && data.dailyPrice > 0 &&
+        data.totalAmount is number && data.totalAmount > 0 &&
+        data.bookingStatus in ['pending', 'approved', 'rejected', 'active', 'completed', 'cancelled'] &&
+        data.paymentStatus in ['unpaid', 'paid', 'refunded'] &&
+        isOptionalStrLen(data, 'disputeNote', 0, 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      let allowed = [
+        'id', 'bookingId', 'vehicleId', 'renterId', 'renterName',
+        'ownerId', 'rating', 'comment', 'createdAt'
+      ];
+      let required = [
+        'bookingId', 'vehicleId', 'renterId', 'renterName',
+        'ownerId', 'rating', 'comment', 'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(required) &&
+        isOptionalStrLen(data, 'id', 1, 128) &&
+        isStrLen(data.bookingId, 1, 128) &&
+        isStrLen(data.vehicleId, 1, 128) &&
+        isStrLen(data.renterId, 1, 128) &&
+        isStrLen(data.renterName, 1, 120) &&
+        isStrLen(data.ownerId, 1, 128) &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        isStrLen(data.comment, 1, 1000) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFavorite(data) {
+      let allowed = ['id', 'renterId', 'vehicleId', 'createdAt'];
+      let required = ['id', 'renterId', 'vehicleId', 'createdAt'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(required) &&
+        isStrLen(data.id, 1, 260) &&
+        isStrLen(data.renterId, 1, 128) &&
+        isStrLen(data.vehicleId, 1, 128) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      let allowed = ['id', 'userId', 'title', 'message', 'type', 'read', 'href', 'createdAt'];
+      let required = ['id', 'userId', 'title', 'message', 'type', 'read', 'createdAt'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(required) &&
+        isStrLen(data.id, 1, 128) &&
+        isStrLen(data.userId, 1, 128) &&
+        isStrLen(data.title, 1, 160) &&
+        isStrLen(data.message, 1, 500) &&
+        data.type in ['booking', 'payment', 'approval', 'system'] &&
+        data.read is bool &&
+        isOptionalStrLen(data, 'href', 0, 300) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTransaction(data, txId) {
+      let allowed = [
+        'id', 'bookingId', 'renterId', 'ownerId', 'vehicleId', 'vehicleTitle',
+        'amount', 'commissionAmount', 'ownerNetAmount', 'paymentMethod',
+        'status', 'tranId', 'createdAt'
+      ];
+      let required = [
+        'id', 'bookingId', 'renterId', 'ownerId', 'vehicleId', 'vehicleTitle',
+        'amount', 'commissionAmount', 'ownerNetAmount', 'paymentMethod',
+        'status', 'tranId', 'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(required) &&
+        data.id is string && data.id == txId &&
+        isStrLen(data.bookingId, 1, 128) &&
+        isStrLen(data.renterId, 1, 128) &&
+        isStrLen(data.ownerId, 1, 128) &&
+        isStrLen(data.vehicleId, 1, 128) &&
+        isStrLen(data.vehicleTitle, 1, 160) &&
+        data.amount is number && data.amount > 0 &&
+        data.commissionAmount is number && data.commissionAmount >= 0 &&
+        data.ownerNetAmount is number && data.ownerNetAmount >= 0 &&
+        isStrLen(data.paymentMethod, 1, 60) &&
+        data.status in ['pending', 'completed', 'refunded'] &&
+        isStrLen(data.tranId, 1, 128) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      let allowed = [
+        'commissionRatePct', 'platformName', 'supportEmail',
+        'payoutCycle', 'updatedAt'
+      ];
+      let required = [
+        'commissionRatePct', 'platformName', 'supportEmail',
+        'payoutCycle', 'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(required) &&
+        data.commissionRatePct is number &&
+        data.commissionRatePct >= 0 &&
+        data.commissionRatePct <= 100 &&
+        isStrLen(data.platformName, 1, 120) &&
+        isValidEmail(data.supportEmail) &&
+        isStrLen(data.payoutCycle, 1, 120) &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // 1. users/{userId}
+    // ===============================================================
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+
+      // Public registration: only 'owner' or 'renter', never 'admin', status must be 'active'
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, userId) &&
+        request.resource.data.role in ['owner', 'renter'] &&
+        request.resource.data.status == 'active';
+
+      // Self-update (active user, limited profile fields) OR active admin (can update role/status)
+      allow update: if isValidUser(request.resource.data, userId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'email', 'createdAt']) &&
+        (
+          (
+            isOwner(userId) &&
+            resource.data.status == 'active' &&
+            areImmutableFieldsUnchanged(['role', 'status']) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'fullName', 'phone', 'photoURL', 'city', 'licenceNumber', 'updatedAt'
+            ])
+          ) ||
+          (
+            isAdmin() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'role', 'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 2. vehicles/{vehicleId}
+    // ===============================================================
+    match /vehicles/{vehicleId} {
+      allow read: if (resource.data.approvalStatus == 'approved' && resource.data.availability == true) ||
+        (isAuthenticated() && request.auth.uid == resource.data.ownerId) ||
+        isAdmin();
+
+      allow create: if isActiveOwner() &&
+        isValidVehicle(request.resource.data, vehicleId) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.approvalStatus == 'pending';
+
+      allow update: if isValidVehicle(request.resource.data, vehicleId) &&
+        areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt']) &&
+        (
+          (
+            isActiveUser() &&
+            request.auth.uid == resource.data.ownerId &&
+            (
+              request.resource.data.approvalStatus == resource.data.approvalStatus ||
+              request.resource.data.approvalStatus == 'pending'
+            )
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if (isAuthenticated() && request.auth.uid == resource.data.ownerId) ||
+        isAdmin();
+    }
+
+    // ===============================================================
+    // 3. bookings/{bookingId}
+    // ===============================================================
+    match /bookings/{bookingId} {
+      allow read: if (isAuthenticated() && (
+          request.auth.uid == resource.data.renterId ||
+          request.auth.uid == resource.data.ownerId
+        )) ||
+        isAdmin();
+
+      allow create: if isActiveRenter() &&
+        isValidBooking(request.resource.data, bookingId) &&
+        request.auth.uid == request.resource.data.renterId &&
+        request.resource.data.renterId != request.resource.data.ownerId &&
+        request.resource.data.bookingStatus == 'pending' &&
+        request.resource.data.paymentStatus == 'unpaid';
+
+      allow update: if isValidBooking(request.resource.data, bookingId) &&
+        areImmutableFieldsUnchanged([
+          'id', 'renterId', 'ownerId', 'vehicleId',
+          'totalDays', 'dailyPrice', 'totalAmount', 'createdAt'
+        ]) &&
+        (
+          // Renter can cancel their own pending or approved booking
+          (
+            isActiveUser() &&
+            request.auth.uid == resource.data.renterId &&
+            resource.data.bookingStatus in ['pending', 'approved'] &&
+            request.resource.data.bookingStatus == 'cancelled' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'bookingStatus', 'updatedAt'
+            ])
+          ) ||
+          // Owner can approve/reject pending bookings or complete active bookings
+          (
+            isActiveUser() &&
+            request.auth.uid == resource.data.ownerId &&
+            (
+              (resource.data.bookingStatus == 'pending' &&
+               request.resource.data.bookingStatus in ['approved', 'rejected']) ||
+              (resource.data.bookingStatus == 'active' &&
+               request.resource.data.bookingStatus == 'completed')
+            ) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'bookingStatus', 'updatedAt'
+            ])
+          ) ||
+          // Active admin can update status / paymentStatus / disputeNote
+          (
+            isAdmin() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'bookingStatus', 'paymentStatus', 'disputeNote', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 4. reviews/{reviewId}
+    // ===============================================================
+    match /reviews/{reviewId} {
+      allow read: if true;
+
+      allow create: if isActiveRenter() &&
+        isValidReview(request.resource.data) &&
+        request.auth.uid == request.resource.data.renterId;
+
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 5. favorites/{favId}
+    // ===============================================================
+    match /favorites/{favId} {
+      allow read: if isAuthenticated() && resource.data.renterId == request.auth.uid;
+
+      allow create: if isActiveUser() &&
+        isValidFavorite(request.resource.data) &&
+        request.resource.data.renterId == request.auth.uid;
+
+      allow update: if false;
+
+      allow delete: if isAuthenticated() && resource.data.renterId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // 6. notifications/{notifId}
+    // ===============================================================
+    match /notifications/{notifId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+
+      allow create: if isActiveUser() && isValidNotification(request.resource.data);
+
+      allow update: if isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        isValidNotification(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 7. transactions/{txId}
+    // ===============================================================
+    match /transactions/{txId} {
+      allow read: if (isAuthenticated() && (
+          request.auth.uid == resource.data.renterId ||
+          request.auth.uid == resource.data.ownerId
+        )) ||
+        isAdmin();
+
+      allow create: if isActiveRenter() &&
+        isValidTransaction(request.resource.data, txId) &&
+        request.auth.uid == request.resource.data.renterId;
+
+      allow update: if isAdmin() &&
+        isValidTransaction(request.resource.data, txId) &&
+        areImmutableFieldsUnchanged(['id', 'renterId', 'ownerId', 'createdAt']);
+
+      allow delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 8. settings/{docId}
+    // ===============================================================
+    match /settings/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidSettings(request.resource.data);
+      allow delete: if isAdmin();
+    }
+  }
+}

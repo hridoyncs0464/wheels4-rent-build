@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Bengali, Plus_Jakarta_Sans } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { AuthProvider } from "@/lib/auth";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -67,7 +68,7 @@ export default function RootLayout({
       className={`${jakarta.variable} ${bengali.variable} bg-page`}
     >
       <body className="min-h-dvh bg-page font-sans text-body-md text-on-page antialiased">
-        {children}
+        <AuthProvider>{children}</AuthProvider>
         {process.env.NODE_ENV === "production" && <Analytics />}
       </body>
     </html>

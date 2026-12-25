@@ -3,67 +3,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import {
   BadgeCheck,
   ChevronRight,
   IdCard,
-  KeyRound,
   LayoutDashboard,
   LogOut,
   Pencil,
-  Shield,
-  type LucideIcon,
 } from "lucide-react";
-import { auth } from "@/lib/firebase";
+import { useAuth } from "@/lib/auth";
 import { PLATFORM } from "@/lib/data";
-
-interface UserProfile {
-  uid: string;
-  name: string;
-  email: string;
-  phone?: string;
-  city?: string;
-  role?: string;
-  memberSince?: string;
-  photoURL?: string;
-  licence?: {
-    number: string;
-    status: string;
-    expires: string;
-    uploaded: string;
-  };
-}
-
-const WORKSPACES: {
-  href: string;
-  title: string;
-  description: string;
-  icon: LucideIcon;
-  iconClass: string;
-}[] = [
-  {
-    href: "/dashboard",
-    title: "Renter overview",
-    description: "Active trips, payment reminders, licence status and recent payments.",
-    icon: LayoutDashboard,
-    iconClass: "bg-lime text-on-lime",
-  },
-  {
-    href: "/owner",
-    title: "Owner host overview",
-    description: "Monthly earnings, incoming booking requests and your approved fleet.",
-    icon: KeyRound,
-    iconClass: "bg-navy text-on-navy",
-  },
-  {
-    href: "/admin",
-    title: "Admin console",
-    description: "Platform revenue, moderation queues, payouts and commission settings.",
-    icon: Shield,
-    iconClass: "bg-card text-navy ring-1 ring-border-subtle",
-  },
-];
+import { updateUserProfile } from "@/lib/firestore";
+import { getDashboardPathForRole, getRoleLabel } from "@/lib/roles";
 
 function getInitials(name: string, email: string): string {
   const source = name.trim() || email.split("@")[0] || "U";
@@ -76,9 +27,7 @@ function getInitials(name: string, email: string): string {
 
 export function ProfileClient() {
   const router = useRouter();
-  const [authReady, setAuthReady] = useState(false);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const { firebaseUser, profile, loading, refreshProfile, signOutUser } = useAuth();
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
@@ -86,80 +35,17 @@ export function ProfileClient() {
   const [nameInput, setNameInput] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
   const [cityInput, setCityInput] = useState("Dhaka");
+  const [photoInput, setPhotoInput] = useState("");
   const [licenceInput, setLicenceInput] = useState("");
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (!user) {
-        setProfile(null);
-        setAuthReady(true);
-        return;
-      }
-
-      try {
-        const res = await fetch(
-          `/api/users/sync?uid=${encodeURIComponent(user.uid)}`,
-        );
-        let data = res.ok ? await res.json() : null;
-
-        if (!data?.user) {
-          const syncRes = await fetch("/api/users/sync", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              uid: user.uid,
-              email: user.email,
-              name: user.displayName ?? user.email?.split("@")[0] ?? "Rider",
-              phone: user.phoneNumber ?? undefined,
-              photoURL: user.photoURL ?? undefined,
-              provider: user.providerData[0]?.providerId ?? "firebase",
-            }),
-          });
-          data = syncRes.ok ? await syncRes.json() : null;
-        }
-
-        const loaded: UserProfile = data?.user ?? {
-          uid: user.uid,
-          name: user.displayName ?? user.email?.split("@")[0] ?? "Rider",
-          email: user.email ?? "",
-          phone: user.phoneNumber ?? "Not added",
-          city: "Dhaka",
-          role: "renter",
-          memberSince: new Date().getFullYear().toString(),
-          photoURL: user.photoURL ?? undefined,
-          licence: {
-            number: "Pending verification",
-            status: "Not uploaded",
-            expires: "—",
-            uploaded: "—",
-          },
-        };
-
-        setProfile(loaded);
-        setNameInput(loaded.name);
-        setPhoneInput(loaded.phone && loaded.phone !== "Not added" ? loaded.phone : "");
-        setCityInput(loaded.city || "Dhaka");
-        setLicenceInput(
-          loaded.licence?.number && loaded.licence.number !== "Pending verification"
-            ? loaded.licence.number
-            : "",
-        );
-      } catch {
-        setProfile({
-          uid: user.uid,
-          name: user.displayName ?? user.email?.split("@")[0] ?? "Rider",
-          email: user.email ?? "",
-          city: "Dhaka",
-          role: "renter",
-        });
-      } finally {
-        setAuthReady(true);
-      }
-    });
-
-    return () => unsubscribe();
-  }, []);
+    if (!profile) return;
+    setNameInput(profile.fullName || "");
+    setPhoneInput(profile.phone || "");
+    setCityInput(profile.city || "Dhaka");
+    setPhotoInput(profile.photoURL || "");
+    setLicenceInput(profile.licenceNumber || "");
+  }, [profile]);
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -168,43 +54,32 @@ export function ProfileClient() {
     setStatusMessage("");
 
     try {
-      const res = await fetch("/api/users/sync", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uid: firebaseUser.uid,
-          name: nameInput.trim(),
-          phone: phoneInput.trim(),
-          city: cityInput,
-          licenceNumber: licenceInput.trim() || undefined,
-        }),
+      await updateUserProfile(firebaseUser.uid, {
+        fullName: nameInput.trim(),
+        phone: phoneInput.trim(),
+        city: cityInput,
+        photoURL: photoInput.trim(),
+        licenceNumber: licenceInput.trim() || undefined,
       });
-      const data = await res.json();
-      if (res.ok && data.user) {
-        setProfile(data.user);
-        setEditing(false);
-        setStatusMessage("Profile saved to database.");
-      } else {
-        setStatusMessage(data.error || "Unable to save profile.");
-      }
+      await refreshProfile();
+      setEditing(false);
+      setStatusMessage("Profile updated in Cloud Firestore.");
     } catch {
-      setStatusMessage("Network error while saving profile.");
+      setStatusMessage("Unable to save profile changes.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleSignOut() {
-    await signOut(auth);
+    await signOutUser();
     router.push("/signin");
   }
 
-  const displayName = profile?.name || firebaseUser?.displayName || "Guest";
+  const displayName = profile?.fullName || firebaseUser?.displayName || "Guest";
   const displayEmail = profile?.email || firebaseUser?.email || "";
   const initials = getInitials(displayName, displayEmail);
-  const roleLabel = profile?.role
-    ? profile.role.charAt(0).toUpperCase() + profile.role.slice(1)
-    : "Renter";
+  const roleLabel = profile ? getRoleLabel(profile.role) : "Renter";
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-5 pt-1 lg:px-6 lg:pt-4">
@@ -213,7 +88,7 @@ export function ProfileClient() {
           <h1 className="font-display text-headline-lg font-bold text-navy">Account</h1>
           <p className="text-body-sm text-navy-muted">
             {firebaseUser
-              ? "Your Wheels4Rent profile synced with MongoDB"
+              ? "Your Wheels4Rent profile stored in Cloud Firestore"
               : "Sign in to view and manage your personal profile"}
           </p>
         </div>
@@ -249,7 +124,7 @@ export function ProfileClient() {
         </p>
       ) : null}
 
-      {!authReady ? (
+      {loading ? (
         <section className="rounded-card bg-card p-5 shadow-card">
           <p className="text-body-sm text-muted">Loading your account details...</p>
         </section>
@@ -260,7 +135,7 @@ export function ProfileClient() {
               You are not signed in
             </h2>
             <p className="mt-1 text-body-sm text-muted">
-              Sign in with Google or email to load your personal profile, driving licence, and bookings.
+              Sign in with Google or email to load your personal profile, role dashboard, and bookings.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -312,9 +187,12 @@ export function ProfileClient() {
                     <span className="size-1.5 rounded-full bg-navy" aria-hidden="true" />
                     {roleLabel}
                   </span>
+                  <span className="inline-flex items-center rounded-full bg-success-container px-2.5 py-1 text-label-sm font-medium text-on-success-container">
+                    {profile?.status ?? "active"}
+                  </span>
                 </div>
                 <p className="text-body-sm text-muted">
-                  Member since {profile?.memberSince || "2026"} · {profile?.city || "Dhaka"}, Bangladesh
+                  {profile?.city || "Dhaka"}, Bangladesh
                 </p>
               </div>
             </div>
@@ -359,6 +237,16 @@ export function ProfileClient() {
                   </select>
                 </label>
                 <label className="flex flex-col gap-1 text-label-sm font-medium text-navy">
+                  Profile picture URL
+                  <input
+                    type="url"
+                    placeholder="https://..."
+                    value={photoInput}
+                    onChange={(e) => setPhotoInput(e.target.value)}
+                    className="rounded-field border border-border-subtle bg-page px-3 py-2 text-body-md text-navy"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-label-sm font-medium text-navy sm:col-span-2">
                   Driving licence number
                   <input
                     type="text"
@@ -418,64 +306,42 @@ export function ProfileClient() {
                   Driving licence
                 </h2>
                 <p className="mt-0.5 text-body-sm tabular-nums text-muted">
-                  {profile?.licence?.number || "Pending verification"} · expires{" "}
-                  {profile?.licence?.expires || "—"} · uploaded{" "}
-                  {profile?.licence?.uploaded || "—"}
+                  {profile?.licenceNumber || "Not added yet — click Edit profile to add"}
                 </p>
               </div>
             </div>
             <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full bg-success-container px-3 py-1 text-label-sm font-medium text-on-success-container">
               <BadgeCheck className="size-4" aria-hidden="true" />
-              {profile?.licence?.status || "Not uploaded"}
+              {profile?.licenceNumber ? "Submitted" : "Optional"}
             </span>
           </section>
-        </>
-      )}
 
-      <section aria-labelledby="workspaces-heading" className="flex flex-col gap-3">
-        <div>
-          <h2
-            id="workspaces-heading"
-            className="font-display text-headline-md font-bold text-navy"
-          >
-            Workspaces
-          </h2>
-          <p className="mt-1 text-body-sm text-muted">
-            Switch between your renter, owner host, and admin views.
-          </p>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          {WORKSPACES.map((workspace) => {
-            const Icon = workspace.icon;
-            return (
-              <Link
-                key={workspace.href}
-                href={workspace.href}
-                className="group flex flex-col gap-3 rounded-card bg-card p-4 text-on-card shadow-card transition-all duration-150 hover:-translate-y-0.5 hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy focus-visible:ring-offset-2 focus-visible:ring-offset-page"
-              >
-                <span
-                  className={`flex size-11 items-center justify-center rounded-full ${workspace.iconClass}`}
-                >
-                  <Icon className="size-5" aria-hidden="true" />
+          {profile ? (
+            <section className="flex flex-col gap-3 rounded-card bg-card p-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-navy text-on-navy">
+                  <LayoutDashboard className="size-5" aria-hidden="true" />
                 </span>
-                <div className="flex-1">
-                  <h3 className="font-display text-title-md font-semibold text-navy">
-                    {workspace.title}
-                  </h3>
-                  <p className="mt-1 text-pretty text-body-sm text-muted">
-                    {workspace.description}
+                <div>
+                  <h2 className="font-display text-title-md font-semibold text-navy">
+                    Your {roleLabel} dashboard
+                  </h2>
+                  <p className="text-body-sm text-muted">
+                    Manage your {profile.role} activity, bookings, and account.
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1 text-label-sm font-semibold text-navy transition-colors group-hover:text-success">
-                  Open workspace
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                </span>
+              </div>
+              <Link
+                href={getDashboardPathForRole(profile.role)}
+                className="inline-flex w-fit items-center gap-1.5 rounded-full bg-lime px-5 py-2.5 text-label-sm font-semibold text-on-lime transition-colors hover:bg-lime-hover"
+              >
+                Open dashboard
+                <ChevronRight className="size-4" aria-hidden="true" />
               </Link>
-            );
-          })}
-        </div>
-      </section>
+            </section>
+          ) : null}
+        </>
+      )}
     </main>
   );
 }

@@ -1,8 +1,12 @@
+"use client";
+
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronRight, type LucideIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChevronRight, LogOut, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 export interface DashboardNavItem {
@@ -11,13 +15,6 @@ export interface DashboardNavItem {
   icon: LucideIcon;
   active?: boolean;
 }
-
-const WORKSPACES = [
-  { href: "/", label: "Public site" },
-  { href: "/dashboard", label: "Renter" },
-  { href: "/owner", label: "Owner" },
-  { href: "/admin", label: "Admin" },
-];
 
 export function DashboardShell({
   role,
@@ -30,6 +27,14 @@ export function DashboardShell({
   items: DashboardNavItem[];
   children: ReactNode;
 }) {
+  const router = useRouter();
+  const { profile, signOutUser } = useAuth();
+
+  async function handleSignOut() {
+    await signOutUser();
+    router.push("/signin");
+  }
+
   return (
     <div className="min-h-dvh bg-page md:pl-64">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col justify-between bg-navy p-6 text-on-navy md:flex">
@@ -73,25 +78,46 @@ export function DashboardShell({
         </div>
 
         <div className="flex flex-col gap-3 rounded-card bg-navy-muted p-4">
-          <p className="text-label-sm font-semibold uppercase tracking-wide text-lime">
-            Workspaces
-          </p>
+          {profile ? (
+            <div className="min-w-0">
+              <p className="truncate text-label-sm font-semibold text-on-navy">
+                {profile.fullName}
+              </p>
+              <p className="truncate text-[11px] text-navy-soft/80">
+                {profile.email}
+              </p>
+            </div>
+          ) : null}
           <ul className="flex flex-col gap-0.5">
-            {WORKSPACES.map((workspace) => (
-              <li key={workspace.href}>
-                <Link
-                  href={workspace.href}
-                  className="flex items-center justify-between rounded-full px-3 py-1.5 text-label-sm text-navy-soft transition-colors hover:bg-navy hover:text-on-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime focus-visible:ring-offset-2 focus-visible:ring-offset-navy-muted"
-                >
-                  {workspace.label}
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
+            <li>
+              <Link
+                href="/"
+                className="flex items-center justify-between rounded-full px-3 py-1.5 text-label-sm text-navy-soft transition-colors hover:bg-navy hover:text-on-navy"
+              >
+                Public site
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/profile"
+                className="flex items-center justify-between rounded-full px-3 py-1.5 text-label-sm text-navy-soft transition-colors hover:bg-navy hover:text-on-navy"
+              >
+                Profile
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </Link>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="flex w-full items-center justify-between rounded-full px-3 py-1.5 text-label-sm text-navy-soft transition-colors hover:bg-navy hover:text-on-navy"
+              >
+                Sign out
+                <LogOut className="size-3.5" aria-hidden="true" />
+              </button>
+            </li>
           </ul>
-          <p className="text-[11px] leading-snug text-navy-soft/70">
-            Preview workspaces with seeded data.
-          </p>
         </div>
       </aside>
 

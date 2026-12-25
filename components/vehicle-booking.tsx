@@ -1,9 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Star } from "lucide-react";
+import { useAuth } from "@/lib/auth";
 import type { Vehicle } from "@/lib/data";
+import { createBookingDoc } from "@/lib/firestore";
 import {
   dayOfMonth,
   formatBDT,
@@ -27,8 +29,12 @@ export function VehicleBooking({
   today: string;
   windowDays: number;
 }) {
+  const router = useRouter();
+  const { profile } = useAuth();
   const [start, setStart] = useState<string | null>(null);
   const [end, setEnd] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [bookingError, setBookingError] = useState("");
 
   const dates = useMemo(() => getUpcomingDates(today, windowDays), [today, windowDays]);
   const booked = useMemo(() => new Set(vehicle.bookedDates), [vehicle.bookedDates]);
@@ -52,15 +58,46 @@ export function VehicleBooking({
     setEnd(iso);
   }
 
+  async function handleProceed() {
+    if (!ready || !start || !end) return;
+    if (!profile) {
+      router.push("/signin");
+      return;
+    }
+    setSubmitting(true);
+    setBookingError("");
+    try {
+      await createBookingDoc({
+        renterId: profile.uid,
+        renterName: profile.fullName,
+        renterEmail: profile.email,
+        renterPhone: profile.phone,
+        vehicleId: vehicle.id,
+        pickupDate: start,
+        returnDate: end,
+      });
+      router.push("/renter/bookings");
+    } catch (error) {
+      setBookingError(
+        error instanceof Error
+          ? error.message
+          : "Unable to submit booking request.",
+      );
+      setSubmitting(false);
+    }
+  }
+
   const proceed =
     ready && start && end ? (
-      <Link
-        href={`/bookings?requested=${vehicle.id}&start=${start}&end=${end}`}
-        className={cn(CTA_BASE, "bg-lime text-on-lime hover:bg-lime-hover")}
+      <button
+        type="button"
+        disabled={submitting}
+        onClick={() => void handleProceed()}
+        className={cn(CTA_BASE, "bg-lime text-on-lime hover:bg-lime-hover disabled:opacity-60")}
       >
-        Proceed to booking
+        {submitting ? "Submitting..." : "Submit booking request"}
         <ArrowRight className="size-4" aria-hidden="true" />
-      </Link>
+      </button>
     ) : (
       <button type="button" disabled className={cn(CTA_BASE, "cursor-not-allowed bg-border-subtle text-muted")}>
         {start ? "Select return date" : "Select pickup date"}
@@ -90,6 +127,12 @@ export function VehicleBooking({
             {vehicle.rating.toFixed(1)}
           </span>
         </div>
+
+        {bookingError ? (
+          <p role="alert" className="rounded-field bg-error-container px-3 py-2 text-body-sm text-on-error-container">
+            {bookingError}
+          </p>
+        ) : null}
 
         <div className="flex flex-col gap-2">
           <h2 id="availability-heading" className="font-display text-title-md font-semibold text-navy">
